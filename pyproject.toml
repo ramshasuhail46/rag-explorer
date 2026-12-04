@@ -13,3 +13,11 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+src = ["src", "ui"]  # so imports from the UI's own modules are sorted as first-party
+
+[tool.ruff.lint]
+# E/W style, F errors, I import order, B likely bugs, UP modern syntax, SIM simpler code, N naming
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "N"]

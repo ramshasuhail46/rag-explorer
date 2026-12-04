@@ -22,3 +22,8 @@ def tiny_docs() -> pd.DataFrame:
             "update_date": ["2023-01-01"] * 5,
         }
     )
+
+@pytest.fixture
+def docs(tiny_docs) -> pd.DataFrame:
+    """The same papers in the pipeline's document format: id, title and text."""
+    return tiny_docs.rename(columns={"abstract": "text"})[["id", "title", "text"]]

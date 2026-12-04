@@ -1,0 +1,7 @@
+step,rows_before,rows_after,removed
+drop missing text,5000,5000,0
+tidy whitespace,5000,5000,0
+drop duplicate ids,5000,5000,0
+drop duplicate abstracts,5000,4996,4
+drop abstracts under 20 words,4996,4976,20
+"add year, category and length columns",4976,4976,0

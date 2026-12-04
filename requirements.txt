@@ -1,11 +1,14 @@
-pandas
-numpy
-scikit-learn
-sentence-transformers
-plotly
-gradio
-pytest
-pytest-cov
-ruff
-openai
-python-dotenv
+# App
+pandas==3.1.1
+numpy==2.5.5
+scikit-learn==1.9.1
+faiss-cpu==1.16.0
+plotly==7.1.0
+streamlit==1.68.0
+openai==3.57.0
+python-dotenv==1.2.4
+
+# Development: tests and linting
+pytest==9.2.0
+pytest-cov==7.1.0
+ruff==0.17.6
