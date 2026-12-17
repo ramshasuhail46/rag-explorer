@@ -1,4 +1,5 @@
-"""Things every part of the app needs: file paths, labels and the shared data types."""
+"""Things every part of the app needs: file paths, labels, the shared data types and word highlighting."""
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -44,3 +45,15 @@ class BuiltIndex:
     vectors: np.ndarray
     fingerprint: tuple
     timings: dict[str, float] = field(default_factory=dict)  # seconds per step
+
+
+MARKDOWN_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+\-.!$|<>~:])")
+
+
+def highlight(text: str, words: set[str]) -> str:
+    """The text as Markdown, with the given words on an orange background and everything else shown as-is."""
+    shown = []
+    for part in re.split(r"(\w+)", text):
+        escaped = MARKDOWN_SPECIAL.sub(r"\\\1", part)  # so "$x$" or "*" in an abstract is not read as Markdown
+        shown.append(f":orange-background[{escaped}]" if part.lower() in words else escaped)
+    return "".join(shown)

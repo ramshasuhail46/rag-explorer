@@ -12,7 +12,9 @@ we get a cleaning report (a DataFrame) that shows exactly what happened:
 The summary functions (papers per year, per category, ...) take the cleaned
 table and return a small DataFrame, ready to print, save or draw as a chart.
 """
+import numpy as np
 import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
 
 from rag_explorer.data import DataValidationError
 
@@ -148,3 +150,43 @@ def filter_papers(papers: pd.DataFrame, categories: list[str] | None = None,
     if years:
         mask &= papers["year"].between(years[0], years[1])
     return papers[mask]
+
+
+def share_in_one_chunk(papers: pd.DataFrame, chunk_size: int) -> float:
+    """The share of papers whose abstract fits in one chunk of `chunk_size` words, so it is never split."""
+    if papers.empty:
+        return 0.0
+    return float((papers["n_words"] <= chunk_size).mean())
+
+
+def top_words_per_category(papers: pd.DataFrame, top_categories: int = 3, n_words: int = 10,
+                           min_papers: int = 5) -> pd.DataFrame:
+    """The most distinctive words of each of the biggest main categories.
+
+    Every abstract gets TF-IDF weights, the same way the search does it. A word's score
+    is its average weight in the category's papers minus its average weight in all
+    other papers, so words every category uses ("model", "paper") score low and the
+    category's own words score high. Words used by fewer than `min_papers` papers are
+    ignored. Returns one row per (category, word), best words first.
+    """
+    columns = ["category", "word", "score"]
+    if papers.empty:
+        return pd.DataFrame(columns=columns)
+
+    # Only words of 3+ letters: numbers and single letters say nothing about a topic.
+    vectorizer = TfidfVectorizer(stop_words="english", min_df=min_papers, token_pattern=r"(?u)\b[a-zA-Z]{3,}\b")
+    try:
+        weights = vectorizer.fit_transform(papers["abstract"])
+    except ValueError:  # no word is used by enough papers
+        return pd.DataFrame(columns=columns)
+    words = vectorizer.get_feature_names_out()
+
+    rows = []
+    for category in papers["primary_category"].value_counts().head(top_categories).index:
+        in_category = (papers["primary_category"] == category).to_numpy()
+        inside = np.asarray(weights[in_category].mean(axis=0)).ravel()
+        outside = np.asarray(weights[~in_category].mean(axis=0)).ravel() if (~in_category).any() else 0
+        score = inside - outside
+        for i in score.argsort()[::-1][:n_words]:
+            rows.append({"category": category, "word": words[i], "score": round(float(score[i]), 3)})
+    return pd.DataFrame(rows, columns=columns)

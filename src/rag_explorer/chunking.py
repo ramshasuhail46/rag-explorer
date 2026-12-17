@@ -13,6 +13,7 @@ import re
 from abc import ABC, abstractmethod
 
 import pandas as pd
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 
 # A sentence ends with . ! or ? followed by whitespace.
 # ======================================================================
@@ -35,6 +36,14 @@ def count_words(text: str) -> int:
 def words_in(text: str) -> set[str]:
     """The lowercase words in a text, without punctuation."""
     return set(re.findall(r"\w+", text.lower()))
+
+
+def shared_words(question: str, text: str) -> set[str]:
+    """The words a question and a text have in common, ignoring common English words (as TF-IDF does).
+
+    TF-IDF can only match a question to a text through words like these.
+    """
+    return (words_in(question) & words_in(text)) - ENGLISH_STOP_WORDS
 
 
 # ======================================================================

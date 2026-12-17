@@ -7,8 +7,9 @@ import pandas as pd
 import streamlit as st
 
 from rag_explorer import charts
+from rag_explorer.chunking import shared_words
 from rag_explorer.generation import ExtractiveGenerator, Generator, OpenAIGenerator, build_prompt, cited_sources
-from shared import BuiltIndex, Settings
+from shared import BuiltIndex, Settings, highlight
 
 OPENAI_FAILED = "OpenAI did not answer, so an offline answer is shown. Check OPENAI_API_KEY in .env. ({error})"
 
@@ -82,7 +83,7 @@ def show_answer(index: BuiltIndex, result: AnswerResult) -> None:
         st.warning(result.note)
     st.markdown(result.answer)
     st.caption(f"Written by: {result.generator_name}")
-    show_sources_used(result.answer, result.sources)
+    show_sources_used(result)
 
     st.markdown("#### What happened behind the scenes")
     show_question_vector(index, result)
@@ -92,18 +93,22 @@ def show_answer(index: BuiltIndex, result: AnswerResult) -> None:
         st.code(result.prompt or "(no prompt: nothing was retrieved)", language=None, wrap_lines=True)
 
 
-def show_sources_used(answer: str, sources: pd.DataFrame) -> None:
-    """List only the passages the answer cites, with a link and the passage text."""
+def show_sources_used(result: AnswerResult) -> None:
+    """List only the passages the answer cites, with a link and the passage text (shared words highlighted)."""
     st.markdown("#### Sources used")
-    used = cited_sources(answer, sources) if not sources.empty else sources
+    sources = result.sources
+    used = cited_sources(result.answer, sources) if not sources.empty else sources
     if used.empty:
         st.caption("The answer does not cite any passage.")
         return
 
+    st.caption("Highlighted words appear in both your question and the passage. TF-IDF found the passage "
+               "through these words.")
     for row in used.itertuples():
         with st.expander(f"[{row.rank}]  {row.title}  ·  similarity {row.score:.2f}"):
             st.markdown(f"[Open the paper on arXiv](https://arxiv.org/abs/{row.doc_id})")
-            st.code(row.text, language=None, wrap_lines=True)
+            words = shared_words(result.question, f"{row.title} {row.text}")
+            st.markdown(highlight(f"{row.title}. {row.text}", words))
 
 
 def show_question_vector(index: BuiltIndex, result: AnswerResult) -> None:
@@ -125,6 +130,10 @@ def show_retrieval(index: BuiltIndex, result: AnswerResult) -> None:
             st.write("No chunk shares anything with the question.")
             return
         st.plotly_chart(charts.retrieval_scores(sources), width="stretch")
-        st.dataframe(sources[["rank", "score", "title", "text"]], hide_index=True)
+        matched = sources.assign(shared_words=[", ".join(sorted(shared_words(result.question, f"{r.title} {r.text}")))
+                                               for r in sources.itertuples()])
+        st.dataframe(matched[["rank", "score", "shared_words", "title", "text"]], hide_index=True)
+        st.caption("shared_words: the words a chunk has in common with your question. More shared rare words "
+                   "give a higher score.")
         st.plotly_chart(charts.embedding_map(index.vectors, index.chunks, result.query_vector), width="stretch")
         st.caption("The star is your question. The retrieved chunks are the stored vectors closest to it.")

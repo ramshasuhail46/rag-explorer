@@ -116,12 +116,38 @@ class Evaluator:
             pipeline = RAGPipeline(config)  # only retrieval is scored, no answers are generated
             pipeline.build_index(docs)
             scores = self.evaluate(pipeline)
-            results.append(scores.assign(chunker=config.chunker, k=config.k))
+            results.append(scores.assign(chunker=config.chunker, chunk_size=config.chunk_size, k=config.k))
         return pd.concat(results, ignore_index=True)
+
+
+SETTING_COLUMNS = ["chunker", "chunk_size", "k"]
 
 
 def summarize(results: pd.DataFrame) -> pd.DataFrame:
     """Average scores per setting: hit rate, MRR and precision, best first."""
-    summary = results.groupby(["chunker", "k"])[["hit", "reciprocal_rank", "precision"]].mean()
+    summary = results.groupby(SETTING_COLUMNS)[["hit", "reciprocal_rank", "precision"]].mean()
     summary = summary.rename(columns={"hit": "hit_rate", "reciprocal_rank": "mrr"})
     return summary.round(3).sort_values("mrr", ascending=False).reset_index()
+
+
+# ======================================================================
+# Looking inside one question (why did it fail?)
+# ======================================================================
+
+def document_ranking(pipeline: RAGPipeline, question: str) -> pd.DataFrame:
+    """Every indexed paper ranked by how similar its best chunk is to the question.
+
+    Columns: rank, doc_id, title, score. This is the same order the search uses, but over
+    all papers, so it shows where a paper ended up even when it was not in the top k.
+    """
+    query = pipeline.embed_question(question)
+    chunks = pipeline.store.chunks.assign(score=pipeline.store.vectors @ query)  # cosine similarity of every chunk
+    ranking = (
+        chunks.groupby("doc_id", sort=False)
+        .agg(title=("title", "first"), score=("score", "max"))
+        .sort_values("score", ascending=False, kind="stable")
+        .reset_index()
+    )
+    ranking.insert(0, "rank", range(1, len(ranking) + 1))
+    ranking["score"] = ranking["score"].round(4)
+    return ranking

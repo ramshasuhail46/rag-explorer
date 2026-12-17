@@ -56,6 +56,12 @@ def read_settings() -> Settings:
 # =====================================================================
 
 load_dotenv(PROJECT_ROOT / ".env")  # puts OPENAI_API_KEY from .env into the environment
+
+# When a file changes, Streamlit only reloads modules from ui/ and from the folders on PYTHONPATH.
+# Adding src means an edit to rag_explorer shows up after a browser refresh, without a restart.
+SRC = str(PROJECT_ROOT / "src")
+if SRC not in os.environ.get("PYTHONPATH", "").split(os.pathsep):
+    os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [SRC, os.environ.get("PYTHONPATH")]))
 st.set_page_config(page_title="RAG Explorer", layout="wide")
 
 settings = read_settings()
@@ -71,6 +77,6 @@ with tab_documents:
 with tab_ask:
     ask_tab.show(settings)
 with tab_corpus:
-    corpus_tab.show()
+    corpus_tab.show(settings)
 with tab_evaluate:
     evaluation_tab.show(settings)

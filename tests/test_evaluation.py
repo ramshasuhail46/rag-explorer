@@ -6,6 +6,7 @@ from rag_explorer.config import RAGConfig
 from rag_explorer.data import DataValidationError
 from rag_explorer.evaluation import (
     Evaluator,
+    document_ranking,
     hit_at_k,
     load_questions,
     precision_at_k,
@@ -14,6 +15,7 @@ from rag_explorer.evaluation import (
     summarize,
     unique_documents,
 )
+from rag_explorer.pipeline import RAGPipeline
 
 # ---------- metrics ----------
 
@@ -66,11 +68,12 @@ def questions() -> pd.DataFrame:
 
 
 def test_compare_scores_every_config(docs, questions):
-    configs = [RAGConfig(chunker="fixed", k=2), RAGConfig(chunker="sentence", k=2)]
+    configs = [RAGConfig(chunker="fixed", k=2), RAGConfig(chunker="sentence", chunk_size=100, k=2)]
     results = Evaluator(questions).compare(docs, configs)
 
     assert len(results) == 4  # 2 questions x 2 configs
     assert set(results["chunker"]) == {"fixed", "sentence"}
+    assert set(results["chunk_size"]) == {200, 100}
     assert results["hit"].tolist() == [1.0, 1.0, 1.0, 1.0]  # the topics are easy to tell apart
 
 
@@ -78,6 +81,7 @@ def test_summarize_averages_per_config():
     results = pd.DataFrame(
         {
             "chunker": ["fixed", "fixed", "sentence", "sentence"],
+            "chunk_size": [200] * 4,
             "k": [5] * 4,
             "hit": [1.0, 0.0, 1.0, 1.0],
             "reciprocal_rank": [1.0, 0.0, 0.5, 1.0],
@@ -98,3 +102,20 @@ def test_split_answerable_skips_questions_whose_paper_is_not_indexed(docs):
     answerable, skipped = split_answerable(questions, docs)
     assert answerable["question"].tolist() == ["in index", "one of two in index"]
     assert skipped["question"].tolist() == ["not in index"]
+
+
+def test_summarize_keeps_chunk_sizes_apart():
+    results = pd.DataFrame({"chunker": ["fixed"] * 2, "chunk_size": [100, 200], "k": [5] * 2,
+                            "hit": [1.0, 0.0], "reciprocal_rank": [1.0, 0.0], "precision": [0.2, 0.0]})
+    assert summarize(results)["chunk_size"].tolist() == [100, 200]
+
+
+# ---------- why did a question fail? ----------
+
+def test_document_ranking_puts_the_matching_paper_first(docs):
+    pipeline = RAGPipeline(RAGConfig(chunk_size=50, overlap=10))
+    pipeline.build_index(docs)
+    ranking = document_ranking(pipeline, "agents maximizing reward")
+    assert ranking.iloc[0]["doc_id"] == "d4"
+    assert ranking["rank"].tolist() == list(range(1, len(docs) + 1))  # every paper once
+    assert ranking["score"].is_monotonic_decreasing

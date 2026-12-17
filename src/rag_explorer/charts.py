@@ -76,6 +76,31 @@ def papers_per_year(papers: pd.DataFrame, top_categories: int = 5):
                   labels={"year": "Year", "papers": "Number of papers", "category": "Main category"})
 
 
+def abstract_length_histogram(papers: pd.DataFrame, chunk_size: int):
+    """Histogram of abstract lengths, with a line at the chunk size: abstracts left of it are never split."""
+    if papers.empty:
+        return None
+    fig = px.histogram(papers, x="n_words", nbins=40, title="Abstract length compared with the chunk size",
+                       labels={"n_words": "Words in abstract"})
+    fig.update_yaxes(title_text="Number of papers")
+    fig.add_vline(x=chunk_size, line_dash="dash", line_color="red",
+                  annotation_text=f"chunk size = {chunk_size} words", annotation_position="top right")
+    return fig
+
+
+def top_words_by_category(top_words: pd.DataFrame):
+    """One small bar chart per main category with its top words (the table from corpus.top_words_per_category)."""
+    if top_words.empty:
+        return None
+    fig = px.bar(top_words, x="score", y="word", facet_col="category", orientation="h",
+                 facet_col_spacing=0.1, title="What each main category is about: its most distinctive words",
+                 labels={"score": "Extra TF-IDF weight", "word": ""})
+    fig.update_yaxes(matches=None, showticklabels=True, autorange="reversed")  # each category its own words
+    fig.update_xaxes(matches=None)
+    fig.for_each_annotation(lambda label: label.update(text=label.text.split("=")[-1]))  # "category=cs.AI" -> "cs.AI"
+    return fig
+
+
 def top_categories(category_counts: pd.DataFrame):
     """Horizontal bar chart of the table from analysis.papers_per_category."""
     if category_counts.empty:
@@ -100,11 +125,16 @@ def abstract_length_by_category(papers: pd.DataFrame, top_categories: int = 8):
 
 # ---------- evaluation charts ----------
 
+def setting_labels(table: pd.DataFrame) -> pd.Series:
+    """A short name for each setting, e.g. "fixed / 200w / k=5" (chunker / chunk size in words / k)."""
+    return table["chunker"] + " / " + table["chunk_size"].astype(str) + "w / k=" + table["k"].astype(str)
+
+
 def evaluation_scores(summary: pd.DataFrame):
     """Grouped bar chart: hit rate and MRR for every setting (from evaluator.summarize)."""
     if summary.empty:
         return None
-    data = summary.assign(setting=summary["chunker"] + " / k=" + summary["k"].astype(str))
+    data = summary.assign(setting=setting_labels(summary))
     long = data.melt(id_vars="setting", value_vars=["hit_rate", "mrr"], var_name="metric", value_name="score")
     fig = px.bar(long, x="setting", y="score", color="metric", barmode="group",
                  title="Retrieval quality per setting (higher is better)",
@@ -116,14 +146,18 @@ def evaluation_scores(summary: pd.DataFrame):
 def question_heatmap(results: pd.DataFrame):
     """Heatmap: reciprocal rank of every question (rows) under every setting (columns).
 
-    Green = the right paper was ranked first, red = it was not found.
+    Green = the right paper was ranked first, red = it was not found. Columns go in
+    setting order (k = 3, 5, 10, not 10, 3, 5), rows from the easiest question to the hardest.
     """
     if results.empty:
         return None
-    data = results.assign(setting=results["chunker"] + " / k=" + results["k"].astype(str))
+    data = results.assign(setting=setting_labels(results))
     data["question"] = data["question"].where(data["question"].str.len() <= 45,
                                               data["question"].str.slice(0, 42) + "...")  # keep labels short
     grid = data.pivot_table(index="question", columns="setting", values="reciprocal_rank", aggfunc="mean")
+    column_order = data.sort_values(["chunker", "chunk_size", "k"])["setting"].unique()
+    row_order = grid.mean(axis=1).sort_values(ascending=False, kind="stable").index
+    grid = grid.loc[row_order, column_order]
     fig = px.imshow(grid, color_continuous_scale="RdYlGn", zmin=0, zmax=1, aspect="auto",
                     title="Where the right paper was ranked (1 = first, 0.5 = second, 0 = not found)",
                     labels={"x": "Setting", "y": "Question", "color": "1 / rank"})

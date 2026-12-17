@@ -8,6 +8,7 @@ from rag_explorer.chunking import (
     FixedSizeChunker,
     SentenceChunker,
     count_words,
+    shared_words,
     split_sentences,
     words_in,
 )
@@ -24,6 +25,10 @@ def test_count_words():
 
 def test_words_in_ignores_case_and_punctuation():
     assert words_in("Hello, hello world!") == {"hello", "world"}
+
+
+def test_shared_words_ignores_case_punctuation_and_stop_words():
+    assert shared_words("How do Agents learn?", "The agents learn, and how!") == {"agents", "learn"}
 
 
 # ---------- FixedSizeChunker ----------

@@ -119,6 +119,40 @@ def test_filter_papers(papers, categories, years, expected):
     assert corpus.filter_papers(papers, categories, years)["id"].tolist() == expected
 
 
+def test_share_in_one_chunk(papers):  # n_words: 100, 200, 50, 150
+    assert corpus.share_in_one_chunk(papers, chunk_size=150) == 0.75
+    assert corpus.share_in_one_chunk(papers.head(0), chunk_size=150) == 0.0
+
+
+def test_top_words_per_category_finds_each_categorys_own_words():
+    papers = pd.DataFrame({
+        "primary_category": ["cs.CL", "cs.CL", "cs.AI", "cs.AI", "cs.AI"],
+        "abstract": ["translation of language", "language parsing and translation",
+                     "planning agents", "agents search plans", "planning under uncertainty"],
+    })
+    table = corpus.top_words_per_category(papers, n_words=2, min_papers=1)
+    best = table.groupby("category")["word"].first()
+    assert best["cs.AI"] in {"planning", "agents"}
+    assert best["cs.CL"] in {"translation", "language"}
+    assert list(table["category"].unique()) == ["cs.AI", "cs.CL"]  # biggest category first
+
+
+def test_top_words_per_category_drops_words_every_category_uses():
+    papers = pd.DataFrame({
+        "primary_category": ["cs.CL", "cs.CL", "cs.AI", "cs.AI"],
+        "abstract": ["model model translation", "model model translation",
+                     "model model planning", "model model planning"],
+    })
+    table = corpus.top_words_per_category(papers, n_words=1, min_papers=1)
+    assert table.set_index("category")["word"].to_dict() == {"cs.AI": "planning", "cs.CL": "translation"}
+
+
+def test_top_words_per_category_with_too_few_papers_is_empty():
+    papers = pd.DataFrame({"primary_category": ["cs.CL"], "abstract": ["just one abstract"]})
+    assert corpus.top_words_per_category(papers, min_papers=5).empty
+    assert corpus.top_words_per_category(papers.head(0)).empty
+
+
 def test_category_by_year_groups_small_categories(papers):
     pivot = corpus.category_by_year(papers, top=1)
     assert list(pivot.columns) == ["cs.CL", "other"]

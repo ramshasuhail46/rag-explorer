@@ -68,6 +68,15 @@ def test_tfidf_explain_vector_shows_words():
     assert table["word"].tolist() == ["mice"]
 
 
+def test_tfidf_feature_names_are_the_vocabulary_in_vector_order():
+    embedder = TfidfEmbedder()
+    embedder.fit(["cats chase mice", "dogs chase cats"])
+    vector = embedder.embed(["mice"])[0]
+    names = embedder.feature_names(len(vector))
+    assert len(names) == len(vector)
+    assert names[vector.argmax()] == "mice"
+
+
 def test_default_explain_vector_shows_first_numbers():
     class TinyEmbedder(Embedder):
         """The smallest possible embedder, to test the base class's own code."""
@@ -83,3 +92,4 @@ def test_default_explain_vector_shows_first_numbers():
 
     table = TinyEmbedder().explain_vector(np.array([0.1, 0.2, 0.3]))
     assert table["value"].tolist() == [0.1, 0.2, 0.3]
+    assert TinyEmbedder().feature_names(3) == ["0", "1", "2"]

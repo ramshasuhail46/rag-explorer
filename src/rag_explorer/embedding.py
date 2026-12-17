@@ -41,6 +41,10 @@ class Embedder(ABC):
     def describe(self, vector_size: int) -> str:
         """One or two sentences explaining how this embedder makes its vectors."""
 
+    def feature_names(self, vector_size: int) -> list[str]:
+        """A name for every position in a vector. By default just the position number."""
+        return [str(position) for position in range(vector_size)]
+
     def explain_vector(self, vector: np.ndarray) -> pd.DataFrame:
         """A small table that shows what is inside one vector.
 
@@ -86,6 +90,10 @@ class TfidfEmbedder(Embedder):
         words = self.vectorizer.get_feature_names_out()
         best = vector.argsort()[::-1][:n]
         return [(words[i], round(float(vector[i]), 3)) for i in best if vector[i] > 0]
+
+    def feature_names(self, vector_size: int) -> list[str]:
+        """Position i of a TF-IDF vector belongs to word i of the vocabulary."""
+        return list(self.vectorizer.get_feature_names_out())
 
     def describe(self, vector_size: int) -> str:
         return (f"TF-IDF learned a vocabulary of **{self.vocabulary_size():,} words** from the chunks. "
